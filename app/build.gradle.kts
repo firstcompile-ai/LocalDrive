@@ -13,8 +13,8 @@ android {
         applicationId = "com.localdrive.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "3.1.0-MT-debug"
+        versionCode = 7
+        versionName = "3.1.1-MT-debug"
 
         vectorDrawables {
             useSupportLibrary = true

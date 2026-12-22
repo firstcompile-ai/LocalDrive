@@ -814,7 +814,7 @@ fun MtDualPaneScreen(
                     val trimmed = newName.trim()
                     if (trimmed.isNotEmpty() && trimmed != item.name) {
                         scope.launch(Dispatchers.IO) {
-                            storage.renameItem(item.toFile(), trimmed)
+                            storage.rename(item.toFile(), trimmed)
                                 .onSuccess { onMessage("Renamed to $trimmed") }
                                 .onFailure { onMessage(it.message ?: "Rename failed") }
                             refreshTick++
