@@ -82,6 +82,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
@@ -127,6 +128,30 @@ import com.localdrive.app.ui.theme.DriveRed
 import com.localdrive.app.ui.theme.DriveYellow
 import com.localdrive.app.ui.theme.LocalDriveTheme
 import com.localdrive.app.util.FormatUtils
+import android.app.Activity
+import android.os.StatFs
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.SdStorage
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material.icons.rounded.Colorize
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.vector.ImageVector
+import java.util.Locale
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -217,6 +242,7 @@ private fun LocalDriveRoot(
     val snackbarHost = remember { SnackbarHostState() }
 
     var actionItem by remember { mutableStateOf<DriveItem?>(null) }
+    var mtJumpRequest by remember { mutableStateOf<Pair<Int, String>?>(null) }
     var renameItem by remember { mutableStateOf<DriveItem?>(null) }
     var detailsItem by remember { mutableStateOf<DriveItem?>(null) }
     var detailsSha by remember { mutableStateOf("") }
@@ -296,100 +322,194 @@ private fun LocalDriveRoot(
         return
     }
 
-    BackHandler(enabled = state.selectedPaths.isNotEmpty() || state.activeDrawerSection != DrawerSection.NONE || state.activeTab == AppTab.FILES) {
+    BackHandler(enabled = state.activeDrawerSection != DrawerSection.MT_DUAL_PANE && (state.selectedPaths.isNotEmpty() || state.activeDrawerSection != DrawerSection.NONE || state.activeTab == AppTab.FILES)) {
         when {
             state.selectedPaths.isNotEmpty() -> vm.clearSelection()
-            state.activeDrawerSection != DrawerSection.NONE -> vm.closeDrawerSection()
-            state.activeTab == AppTab.FILES -> if (!vm.navigateUp()) vm.setTab(AppTab.HOME)
+            state.activeDrawerSection != DrawerSection.NONE -> vm.openDrawerSection(DrawerSection.MT_DUAL_PANE)
+            state.activeTab == AppTab.FILES -> if (!vm.navigateUp()) vm.openDrawerSection(DrawerSection.MT_DUAL_PANE)
         }
     }
 
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
-            ModalDrawerSheet {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        SvgIcon(R.drawable.ic_folder_filled, tint = DriveBlue, modifier = Modifier.size(28.dp))
-                        Spacer(Modifier.width(10.dp))
-                        Text("LocalDrive", style = MaterialTheme.typography.titleLarge)
-                    }
-                    Text("Offline Storage & Dev Suite", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            ModalDrawerSheet(
+                drawerContainerColor = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.width(300.dp)
+            ) {
+                var localExpanded by remember { mutableStateOf(true) }
+                var toolsExpanded by remember { mutableStateOf(true) }
+                val bookmarks = remember(state.snackbarMessage, drawerState.isOpen) { vm.prefs.bookmarks.toList().sorted() }
+
+                val rootStat = remember(drawerState.isOpen) {
+                    runCatching {
+                        val sf = StatFs("/")
+                        val total = sf.blockCountLong * sf.blockSizeLong
+                        val avail = sf.availableBlocksLong * sf.blockSizeLong
+                        Triple((total - avail).coerceAtLeast(0L), avail, if (total > 0) ((total - avail).toFloat() / total.toFloat()) else 0f)
+                    }.getOrDefault(Triple(0L, 0L, 0f))
                 }
-                HorizontalDivider()
-                Spacer(Modifier.height(8.dp))
-                NavigationDrawerItem(
-                    label = { Text("Offline Vault") },
-                    icon = { SvgIcon(R.drawable.ic_storage, modifier = Modifier.size(20.dp)) },
-                    selected = state.activeDrawerSection == DrawerSection.NONE && state.source == StorageSource.VAULT,
-                    onClick = { scope.launch { drawerState.close() }; vm.switchSource(StorageSource.VAULT) }
-                )
-                NavigationDrawerItem(
-                    label = { Text("Device Storage (/sdcard)") },
-                    icon = { SvgIcon(R.drawable.ic_device, modifier = Modifier.size(20.dp)) },
-                    selected = state.activeDrawerSection == DrawerSection.NONE && state.source == StorageSource.DEVICE,
-                    onClick = { scope.launch { drawerState.close() }; vm.switchSource(StorageSource.DEVICE) }
-                )
-                NavigationDrawerItem(
-                    label = { Text("MT Dual-Pane Manager") },
-                    icon = { SvgIcon(R.drawable.ic_grid, modifier = Modifier.size(20.dp)) },
-                    selected = state.activeDrawerSection == DrawerSection.MT_DUAL_PANE,
-                    onClick = { scope.launch { drawerState.close() }; vm.openDrawerSection(DrawerSection.MT_DUAL_PANE) }
-                )
-                NavigationDrawerItem(
-                    label = { Text("APK Extractor & Inspector") },
-                    icon = { SvgIcon(R.drawable.ic_archive, modifier = Modifier.size(20.dp)) },
-                    selected = state.activeDrawerSection == DrawerSection.APK_EXTRACTOR,
-                    onClick = { scope.launch { drawerState.close() }; vm.openDrawerSection(DrawerSection.APK_EXTRACTOR) }
-                )
-                NavigationDrawerItem(
-                    label = { Text("Search Inside Files (Grep)") },
-                    icon = { SvgIcon(R.drawable.ic_search, modifier = Modifier.size(20.dp)) },
-                    selected = state.activeDrawerSection == DrawerSection.GREP_SEARCH,
-                    onClick = { scope.launch { drawerState.close() }; vm.openDrawerSection(DrawerSection.GREP_SEARCH) }
-                )
-                NavigationDrawerItem(
-                    label = { Text("Shell Runner (Non-Root)") },
-                    icon = { SvgIcon(R.drawable.ic_terminal, modifier = Modifier.size(20.dp)) },
-                    selected = state.activeDrawerSection == DrawerSection.SHELL_RUNNER,
-                    onClick = { scope.launch { drawerState.close() }; vm.openDrawerSection(DrawerSection.SHELL_RUNNER) }
-                )
-                NavigationDrawerItem(
-                    label = { Text("Base64 & Color Utils") },
-                    icon = { SvgIcon(R.drawable.ic_code, modifier = Modifier.size(20.dp)) },
-                    selected = state.activeDrawerSection == DrawerSection.DEV_UTILS,
-                    onClick = { scope.launch { drawerState.close() }; vm.openDrawerSection(DrawerSection.DEV_UTILS) }
-                )
-                NavigationDrawerItem(
-                    label = { Text("Encrypted Vault (AES-256)") },
-                    icon = { SvgIcon(R.drawable.ic_lock, modifier = Modifier.size(20.dp)) },
-                    selected = state.activeDrawerSection == DrawerSection.ENCRYPTED_VAULT,
-                    onClick = { scope.launch { drawerState.close() }; vm.openDrawerSection(DrawerSection.ENCRYPTED_VAULT) }
-                )
-                NavigationDrawerItem(
-                    label = { Text("Duplicate Finder") },
-                    icon = { SvgIcon(R.drawable.ic_duplicate, modifier = Modifier.size(20.dp)) },
-                    selected = state.activeDrawerSection == DrawerSection.DUPLICATES,
-                    onClick = { scope.launch { drawerState.close() }; vm.openDrawerSection(DrawerSection.DUPLICATES) }
-                )
-                NavigationDrawerItem(
-                    label = { Text("Wi-Fi / QR Transfer") },
-                    icon = { SvgIcon(R.drawable.ic_wifi, modifier = Modifier.size(20.dp)) },
-                    selected = state.activeDrawerSection == DrawerSection.WIFI_TRANSFER,
-                    onClick = { scope.launch { drawerState.close() }; vm.openDrawerSection(DrawerSection.WIFI_TRANSFER) }
-                )
-                NavigationDrawerItem(
-                    label = { Text("Settings & Security") },
-                    icon = { SvgIcon(R.drawable.ic_settings, modifier = Modifier.size(20.dp)) },
-                    selected = state.activeDrawerSection == DrawerSection.SETTINGS,
-                    onClick = { scope.launch { drawerState.close() }; vm.openDrawerSection(DrawerSection.SETTINGS) }
-                )
+                val sdStat = remember(drawerState.isOpen) {
+                    runCatching {
+                        val sf = StatFs(vm.storage.deviceRoot.absolutePath)
+                        val total = sf.blockCountLong * sf.blockSizeLong
+                        val avail = sf.availableBlocksLong * sf.blockSizeLong
+                        Triple((total - avail).coerceAtLeast(0L), avail, if (total > 0) ((total - avail).toFloat() / total.toFloat()) else 0f)
+                    }.getOrDefault(Triple(0L, 0L, 0f))
+                }
+
+                // MT Drawer Header (matching screenshot)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF303030))
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.Android, contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("LocalDrive", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                        Text("MT Manager v3.1", color = Color(0xFFBDBDBD), fontSize = 11.5.sp)
+                    }
+                    IconButton(onClick = {
+                        val next = if (state.themeMode == "DARK") "LIGHT" else "DARK"
+                        vm.setDynamicColor(false)
+                        vm.setThemeMode(next)
+                        vm.showMessage("Theme: $next")
+                    }) {
+                        Icon(
+                            if (state.themeMode == "DARK") Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                            contentDescription = "Toggle theme",
+                            tint = Color.White
+                        )
+                    }
+                    IconButton(onClick = {
+                        scope.launch { drawerState.close() }
+                        vm.openDrawerSection(DrawerSection.SETTINGS)
+                    }) {
+                        Icon(Icons.Rounded.MoreVert, contentDescription = "Settings", tint = Color.White)
+                    }
+                }
+
+                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                    // Local Section
+                    item {
+                        MtDrawerSectionHeader("Local", localExpanded) { localExpanded = !localExpanded }
+                    }
+                    if (localExpanded) {
+                        item {
+                            MtDrawerStorageRow(
+                                icon = Icons.Rounded.Storage,
+                                title = "Offline Vault Storage",
+                                usedBytes = rootStat.first,
+                                availBytes = rootStat.second,
+                                fraction = rootStat.third,
+                                onClick = {
+                                    scope.launch { drawerState.close() }
+                                    vm.openDrawerSection(DrawerSection.MT_DUAL_PANE)
+                                    mtJumpRequest = 0 to vm.storage.vaultRoot.absolutePath
+                                }
+                            )
+                        }
+                        item {
+                            MtDrawerStorageRow(
+                                icon = Icons.Rounded.SdStorage,
+                                title = "Storage Directory",
+                                usedBytes = sdStat.first,
+                                availBytes = sdStat.second,
+                                fraction = sdStat.third,
+                                onClick = {
+                                    scope.launch { drawerState.close() }
+                                    vm.openDrawerSection(DrawerSection.MT_DUAL_PANE)
+                                    mtJumpRequest = 1 to vm.storage.deviceRoot.absolutePath
+                                }
+                            )
+                        }
+                        if (bookmarks.isNotEmpty()) {
+                            items(bookmarks) { bm ->
+                                MtDrawerToolRow(
+                                    icon = Icons.Rounded.Bookmark,
+                                    label = File(bm).name.ifBlank { bm },
+                                    onClick = {
+                                        scope.launch { drawerState.close() }
+                                        vm.openDrawerSection(DrawerSection.MT_DUAL_PANE)
+                                        mtJumpRequest = 0 to bm
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    // Tools Section
+                    item {
+                        MtDrawerSectionHeader("Tools", toolsExpanded) { toolsExpanded = !toolsExpanded }
+                    }
+                    if (toolsExpanded) {
+                        item {
+                            MtDrawerToolRow(Icons.Rounded.Extension, "Dual-Pane Explorer") {
+                                scope.launch { drawerState.close() }
+                                vm.openDrawerSection(DrawerSection.MT_DUAL_PANE)
+                            }
+                        }
+                        item {
+                            MtDrawerToolRow(Icons.Rounded.Android, "Extract APK") {
+                                scope.launch { drawerState.close() }
+                                vm.openDrawerSection(DrawerSection.APK_EXTRACTOR)
+                            }
+                        }
+                        item {
+                            MtDrawerToolRow(Icons.Rounded.Wifi, "Remote Management") {
+                                scope.launch { drawerState.close() }
+                                vm.openDrawerSection(DrawerSection.WIFI_TRANSFER)
+                            }
+                        }
+                        item {
+                            MtDrawerToolRow(Icons.Rounded.Colorize, "Dev Utils & Color Picker") {
+                                scope.launch { drawerState.close() }
+                                vm.openDrawerSection(DrawerSection.DEV_UTILS)
+                            }
+                        }
+                        item {
+                            MtDrawerToolRow(Icons.Rounded.Search, "Grep / Content Search") {
+                                scope.launch { drawerState.close() }
+                                vm.openDrawerSection(DrawerSection.GREP_SEARCH)
+                            }
+                        }
+                        item {
+                            MtDrawerToolRow(Icons.Rounded.Terminal, "Terminal Simulator") {
+                                scope.launch { drawerState.close() }
+                                vm.openDrawerSection(DrawerSection.SHELL_RUNNER)
+                            }
+                        }
+                        item {
+                            MtDrawerToolRow(Icons.Rounded.Lock, "Encrypted Vault") {
+                                scope.launch { drawerState.close() }
+                                vm.openDrawerSection(DrawerSection.ENCRYPTED_VAULT)
+                            }
+                        }
+                        item {
+                            MtDrawerToolRow(Icons.Rounded.ContentCopy, "Duplicate Finder") {
+                                scope.launch { drawerState.close() }
+                                vm.openDrawerSection(DrawerSection.DUPLICATES)
+                            }
+                        }
+                        item {
+                            MtDrawerToolRow(Icons.Rounded.Settings, "Preferences") {
+                                scope.launch { drawerState.close() }
+                                vm.openDrawerSection(DrawerSection.SETTINGS)
+                            }
+                        }
+                    }
+                }
             }
         }
     ) {
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHost) },
             topBar = {
+                if (state.activeDrawerSection != DrawerSection.MT_DUAL_PANE) {
                 if (state.selectedPaths.isNotEmpty()) {
                     TopAppBar(
                         navigationIcon = {
@@ -503,8 +623,10 @@ private fun LocalDriveRoot(
                         }
                     }
                 }
+                }
             },
             bottomBar = {
+                if (state.activeDrawerSection != DrawerSection.MT_DUAL_PANE) {
                 if (state.activeDrawerSection == DrawerSection.NONE) {
                     NavigationBar {
                         listOf(
@@ -522,8 +644,10 @@ private fun LocalDriveRoot(
                         }
                     }
                 }
+                }
             },
             floatingActionButton = {
+                if (state.activeDrawerSection != DrawerSection.MT_DUAL_PANE) {
                 if (state.activeDrawerSection == DrawerSection.NONE && state.activeTab != AppTab.TRASH) {
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         AnimatedVisibility(visible = showFabMenu) {
@@ -545,9 +669,10 @@ private fun LocalDriveRoot(
                         }
                     }
                 }
+                }
             }
         ) { innerPadding ->
-            Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+            Column(modifier = Modifier.fillMaxSize().then(if (state.activeDrawerSection == DrawerSection.MT_DUAL_PANE) Modifier else Modifier.padding(innerPadding))) {
                 // Active Move/Copy clipboard bar
                 if (state.moveClipboardPaths.isNotEmpty()) {
                     Surface(color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
@@ -586,9 +711,22 @@ private fun LocalDriveRoot(
                 when (state.activeDrawerSection) {
                     DrawerSection.MT_DUAL_PANE -> MtDualPaneScreen(
                         storage = vm.storage,
+                        prefs = vm.prefs,
                         showHidden = state.showHidden,
+                        externalJumpRequest = mtJumpRequest,
+                        onJumpHandled = { mtJumpRequest = null },
+                        onToggleHidden = { vm.setShowHidden(it) },
+                        onOpenMenu = { scope.launch { drawerState.open() } },
+                        onOpenTerminal = { dir ->
+                            vm.openDrawerSection(DrawerSection.SHELL_RUNNER)
+                        },
+                        onOpenPreferences = { vm.openDrawerSection(DrawerSection.SETTINGS) },
+                        onImportFiles = { importLauncher.launch(arrayOf("*/*")) },
+                        onImportFolder = { importFolderLauncher.launch(null) },
                         onOpenFile = { vm.openFileDirect(it) },
-                        onMessage = { vm.showMessage(it) }
+                        onCreateZip = { files, _, name -> vm.compressToZip(files, name) },
+                        onMessage = { vm.showMessage(it) },
+                        onExit = { (context as? Activity)?.finish() }
                     )
                     DrawerSection.APK_EXTRACTOR -> ApkExtractorScreen(
                         destDir = File(state.currentDirPath),
@@ -1174,5 +1312,104 @@ private fun FilesTabContent(
                 }
             }
         }
+    }
+}
+
+
+@Composable
+private fun MtDrawerSectionHeader(title: String, expanded: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1f)
+        )
+        Icon(
+            if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
+private fun MtDrawerStorageRow(
+    icon: ImageVector,
+    title: String,
+    usedBytes: Long,
+    availBytes: Long,
+    fraction: Float,
+    onClick: () -> Unit
+) {
+    val pct = (fraction * 100f).toInt().coerceIn(0, 100)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF212121)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LinearProgressIndicator(
+                    progress = { fraction.coerceIn(0f, 1f) },
+                    modifier = Modifier.weight(1f).height(3.dp),
+                    color = Color(0xFF4A9EFF),
+                    trackColor = MaterialTheme.colorScheme.outlineVariant
+                )
+                Spacer(Modifier.width(6.dp))
+                Text("$pct%", fontSize = 10.5.sp, color = Color(0xFF4A9EFF))
+            }
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "${FormatUtils.formatSize(usedBytes)} used, ${FormatUtils.formatSize(availBytes)} available",
+                fontSize = 10.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun MtDrawerToolRow(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF212121)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Text(label, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
     }
 }

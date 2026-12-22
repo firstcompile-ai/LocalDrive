@@ -20,6 +20,18 @@ class AppPrefs(context: Context) {
         get() = prefs.getString("right_pane_path", null)
         set(value) = prefs.edit().putString("right_pane_path", value).apply()
 
+    var leftHomePath: String?
+        get() = prefs.getString("left_home_path", null)
+        set(value) = prefs.edit().putString("left_home_path", value).apply()
+
+    var rightHomePath: String?
+        get() = prefs.getString("right_home_path", null)
+        set(value) = prefs.edit().putString("right_home_path", value).apply()
+
+    var bookmarks: Set<String>
+        get() = prefs.getStringSet("mt_bookmarks", emptySet())?.toSet() ?: emptySet()
+        set(value) = prefs.edit().putStringSet("mt_bookmarks", value.toSet()).apply()
+
     var isGridView: Boolean
         get() = prefs.getBoolean("is_grid_view", false)
         set(value) = prefs.edit().putBoolean("is_grid_view", value).apply()
@@ -40,16 +52,17 @@ class AppPrefs(context: Context) {
         get() = prefs.getString("pin_hash", null)
         set(value) = prefs.edit().putString("pin_hash", value).apply()
 
+    // Versioned keys so older v1.x installs default cleanly to MT Classic Dark with dynamic color OFF.
     var dynamicColorEnabled: Boolean
-        get() = prefs.getBoolean("dynamic_color", false)
-        set(value) = prefs.edit().putBoolean("dynamic_color", value).apply()
+        get() = prefs.getBoolean("dynamic_color_v31", false)
+        set(value) = prefs.edit().putBoolean("dynamic_color_v31", value).apply()
 
     var themeMode: String
-        get() = prefs.getString("theme_mode", "DARK") ?: "DARK"
-        set(value) = prefs.edit().putString("theme_mode", value).apply()
+        get() = prefs.getString("theme_mode_v31", "DARK") ?: "DARK"
+        set(value) = prefs.edit().putString("theme_mode_v31", value).apply()
 
     var showHiddenFiles: Boolean
-        get() = prefs.getBoolean("show_hidden", false)
+        get() = prefs.getBoolean("show_hidden", true)
         set(value) = prefs.edit().putBoolean("show_hidden", value).apply()
 
     var autoBackupBak: Boolean
@@ -79,6 +92,14 @@ class AppPrefs(context: Context) {
     var editorAutoSave: Boolean
         get() = prefs.getBoolean("editor_auto_save", false)
         set(value) = prefs.edit().putBoolean("editor_auto_save", value).apply()
+
+    fun addBookmark(path: String) {
+        bookmarks = bookmarks + path
+    }
+
+    fun removeBookmark(path: String) {
+        bookmarks = bookmarks - path
+    }
 
     fun hasPin(): Boolean = !pinHash.isNullOrBlank()
 
