@@ -1,0 +1,51 @@
+name: Build LocalDrive Debug APK
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-debug:
+    name: Build Debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle 8.10.2 with caching
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+          cache-read-only: false
+
+      - name: Build Debug APK
+        run: gradle assembleDebug --no-daemon -x lint -x test --stacktrace
+
+      - name: Prepare APK artifact
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/LocalDrive-debug.apk
+          ls -lh dist/LocalDrive-debug.apk
+
+      - name: Upload LocalDrive Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: LocalDrive-debug-apk
+          path: dist/LocalDrive-debug.apk
+          retention-days: 14
+          if-no-files-found: error
